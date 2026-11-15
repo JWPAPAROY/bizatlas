@@ -1,5 +1,5 @@
 import { HashRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
-import { Map, GitCompare, Info, Activity, TrendingUp, Lightbulb } from 'lucide-react'
+import { Map, GitCompare, Info, Activity, TrendingUp, Lightbulb, Coins } from 'lucide-react'
 import { StoreProvider, useStore } from './lib/store.jsx'
 import Home from './pages/Home.jsx'
 import Detail from './pages/Detail.jsx'
@@ -8,6 +8,7 @@ import About from './pages/About.jsx'
 import Today from './pages/Today.jsx'
 import Trends from './pages/Trends.jsx'
 import Opportunities from './pages/Opportunities.jsx'
+import Grants from './pages/Grants.jsx'
 import CompareBar from './components/CompareBar.jsx'
 import ScrollManager from './components/ScrollManager.jsx'
 
@@ -46,6 +47,10 @@ function Header() {
             <Lightbulb size={15} />
             <span className="hidden sm:inline">기회</span>
           </NavLink>
+          <NavLink to="/grants" className={navCls} title="지원금" aria-label="지원금">
+            <Coins size={15} />
+            <span className="hidden sm:inline">지원금</span>
+          </NavLink>
           <NavLink to="/compare" className={navCls} title="비교" aria-label="비교">
             <GitCompare size={15} />
             <span className="hidden sm:inline">비교</span>
@@ -79,6 +84,7 @@ export default function App() {
               <Route path="/today" element={<Today />} />
               <Route path="/trends" element={<Trends />} />
               <Route path="/opportunities" element={<Opportunities />} />
+              <Route path="/grants" element={<Grants />} />
               <Route path="/b/:slug" element={<Detail />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/about" element={<About />} />

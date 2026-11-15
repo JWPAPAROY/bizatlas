@@ -1,0 +1,29 @@
+name: Grants
+
+# 보조금 지도 — 기업마당 지원사업 공고(공공데이터포털 15157820)를 매일 받아 grants 테이블에 반영한다.
+# 쓰기는 기회 깔때기와 같은 OPPORTUNITY_SECRET 으로 잠긴 DB 함수(upsert_grants)로만 한다.
+
+on:
+  schedule:
+    # 매일 06:40 KST (21:40 UTC). 정각은 플랫폼 혼잡으로 피한다.
+    - cron: '40 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/grants.mjs
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          OPPORTUNITY_SECRET: ${{ secrets.OPPORTUNITY_SECRET }}
