@@ -8,6 +8,7 @@
 //   OPPORTUNITY_SECRET 이 없으면 DB 에 쓰지 않고 집계만 출력한다.
 
 import { htmlToText, extractMoney, kindOf, ratioOf, regionOf, periodOf } from './lib/grant-money.mjs'
+import { sectorOf } from './lib/grant-sector.mjs'
 
 const KEY = process.env.DATA_GO_KR_KEY
 const URL_ = process.env.SUPABASE_URL
@@ -90,5 +91,11 @@ if (!SECRET) {
 }
 let n = 0
 for (let i = 0; i < rows.length; i += 200) n += await rpc('upsert_grants', { p_secret: SECRET, p_rows: rows.slice(i, i + 200) })
+// 달별 업종 기록 — 그 달에 접수 중이던 공고를 남긴다(grants 는 마감 30일 뒤 지워짐). 기업 대상 아닌 공고는 뺀다.
+const month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7)
+const mrows = rows.filter((r) => r.kind !== '기업 대상 아님').map((r) => ({ grant_id: r.id, title: r.title, region: r.region, kind: r.kind, amount_won: r.amount_won, ...sectorOf(r.title) }))
+let m = 0
+for (let i = 0; i < mrows.length; i += 500) m += await rpc('upsert_grant_month', { p_secret: SECRET, p_month: month, p_rows: mrows.slice(i, i + 500) })
+console.log(`${month} 업종 기록 ${m}건 (업종 지정 ${mrows.filter((r) => r.sectors.length).length}, 업종 무관 ${mrows.filter((r) => !r.sectors.length).length})`)
 const pruned = await rpc('prune_grants', { p_secret: SECRET })
 console.log(`DB 반영 ${n}건, 마감 30일 지난 공고 정리 ${pruned}건`)
