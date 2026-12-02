@@ -44,7 +44,40 @@ function Block({ title, children }) {
   )
 }
 
-function Card({ o, members, open, onToggle, field, secret, onFieldChange }) {
+// YC 기준선 (public/yc-baserate.json, scripts/yc-baserate.mjs 가 배포 때 만든다)
+// 배율 = 이 분야 YC 회사의 폐업 수 ÷ 같은 해 들어온 YC 회사 평균으로 기대되는 폐업 수.
+function BaseRateLine({ label, r }) {
+  const clear = r.lo > 1 || r.hi < 1
+  const tone = !clear ? 'text-ink-700' : r.ratio > 1 ? 'text-red-700' : 'text-emerald-700'
+  return (
+    <li>
+      <span className="text-ink-800">{label}</span>
+      <span className="text-ink-500"> · YC {r.n.toLocaleString()}곳 — 폐업 </span>
+      <b className={`tabular-nums ${tone}`}>{r.ratio.toFixed(2)}배</b>
+      <span className="text-ink-500 tabular-nums"> (95% 범위 {r.lo.toFixed(2)}~{r.hi.toFixed(2)}{clear ? '' : ', 평균과 뚜렷한 차이 없음'}) · 인수 {Math.round(r.acquired * 100)}%</span>
+    </li>
+  )
+}
+
+function BaseRate({ o, members, base }) {
+  const { labelOf } = useStore()
+  if (!base) return null
+  const cats = [...members.reduce((m, b) => b.category ? m.set(b.category, (m.get(b.category) ?? 0) + 1) : m, new Map())]
+    .sort((a, b) => b[1] - a[1])
+  const lines = []
+  const [cat, catN] = cats[0] ?? []
+  if (cat && base.category?.[cat]) lines.push(<BaseRateLine key="c" label={`${labelOf('category', cat)} (선례 ${members.length}곳 중 ${catN}곳)`} r={base.category[cat]} />)
+  if (o.customer_type && base.customer_type?.[o.customer_type]) lines.push(<BaseRateLine key="t" label={labelOf('customer_type', o.customer_type)} r={base.customer_type[o.customer_type]} />)
+  if (!lines.length) return null
+  return (
+    <Block title="YC 기준선 · 같은 해 YC 평균 대비 폐업">
+      <ul className="space-y-1 text-sm">{lines}</ul>
+      <p className="mt-1.5 text-xs text-ink-400 tabular-nums">YC {base.batches} 배치 {base.companies.toLocaleString()}곳(평균 폐업 {Math.round(base.dead_rate * 100)}%) · {base.built_at} 기준</p>
+    </Block>
+  )
+}
+
+function Card({ o, members, open, onToggle, field, secret, onFieldChange, base }) {
   const { labelOf } = useStore()
   const c = o.card ?? {}
   const [badge, badgeCls] = STAGE_BADGE[o.stage] ?? STAGE_BADGE.signal
@@ -112,6 +145,8 @@ function Card({ o, members, open, onToggle, field, secret, onFieldChange }) {
               ))}
             </ul>
           </Block>
+
+          <BaseRate o={o} members={members} base={base} />
 
           {o.desk?.verdict && (
             <Block title={`데스크 판정 · ${o.desk.verdict === 'pass' ? '통과' : '보류'}`}>
@@ -261,6 +296,10 @@ export default function Opportunities() {
   const [members, setMembers] = useState(new Map())
   const [openSet, setOpenSet] = useState(() => new Set(focus ? [focus] : []))
   const [error, setError] = useState(null)
+  const [base, setBase] = useState(null)
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}yc-baserate.json`).then((r) => (r.ok ? r.json() : null)).then(setBase).catch(() => {})
+  }, [])
   const [showWeak, setShowWeak] = useState(false)
   const [country, setCountry] = useState(null)
   const fieldState = useFieldSecret()
@@ -281,7 +320,7 @@ export default function Opportunities() {
       if (!ids.length) return
       const map = new Map()
       for (let i = 0; i < ids.length; i += 150) {
-        const { data: bs } = await supabase.from('businesses').select('id, slug, name, hq_country, one_liner').in('id', ids.slice(i, i + 150))
+        const { data: bs } = await supabase.from('businesses').select('id, slug, name, hq_country, one_liner, category').in('id', ids.slice(i, i + 150))
         for (const b of bs ?? []) map.set(b.id, b)
       }
       setMembers(map)
@@ -366,7 +405,7 @@ export default function Opportunities() {
         {(showWeak ? [...strong, ...weak] : strong).map((o) => (
           <Card key={o.slug} o={o} members={o.members.map((id) => members.get(id)).filter(Boolean)}
             open={openSet.has(o.slug)} onToggle={() => toggle(o.slug)}
-            field={field?.[o.id]} secret={secret} onFieldChange={() => refreshAll(fieldState.refresh)} />
+            field={field?.[o.id]} secret={secret} onFieldChange={() => refreshAll(fieldState.refresh)} base={base} />
         ))}
       </ul>
       {weak.length > 0 && (

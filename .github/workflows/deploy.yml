@@ -3,6 +3,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # 매월 2일 09:00 KST — YC 기준선(public/yc-baserate.json)을 새로 만들어 다시 배포
+  schedule:
+    - cron: '0 0 2 * *'
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,10 @@ jobs:
           node-version: 22
 
       - run: npm ci
+
+      # YC 기준선 갱신. YC API 가 실패하면 커밋된 파일로 빌드한다.
+      - run: node scripts/yc-baserate.mjs
+        continue-on-error: true
 
       - run: npm run build
         env:

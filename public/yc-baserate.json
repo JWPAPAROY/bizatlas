@@ -1,0 +1,170 @@
+{
+ "built_at": "2026-12-02",
+ "batches": "2010~2023",
+ "companies": 4181,
+ "dead_rate": 0.232,
+ "category": {
+  "devtools": {
+   "n": 363,
+   "dead": 0.245,
+   "acquired": 0.256,
+   "ratio": 1.1,
+   "lo": 0.87,
+   "hi": 1.33
+  },
+  "fintech": {
+   "n": 618,
+   "dead": 0.17,
+   "acquired": 0.165,
+   "ratio": 0.81,
+   "lo": 0.66,
+   "hi": 0.97
+  },
+  "productivity": {
+   "n": 279,
+   "dead": 0.251,
+   "acquired": 0.211,
+   "ratio": 1.04,
+   "lo": 0.8,
+   "hi": 1.28
+  },
+  "health": {
+   "n": 538,
+   "dead": 0.175,
+   "acquired": 0.106,
+   "ratio": 0.77,
+   "lo": 0.61,
+   "hi": 0.92
+  },
+  "agriculture": {
+   "n": 117,
+   "dead": 0.376,
+   "acquired": 0.145,
+   "ratio": 1.5,
+   "lo": 1.06,
+   "hi": 1.95
+  },
+  "manufacturing": {
+   "n": 106,
+   "dead": 0.198,
+   "acquired": 0.066,
+   "ratio": 0.83,
+   "lo": 0.47,
+   "hi": 1.18
+  },
+  "logistics": {
+   "n": 140,
+   "dead": 0.221,
+   "acquired": 0.157,
+   "ratio": 0.92,
+   "lo": 0.6,
+   "hi": 1.25
+  },
+  "ai_infra": {
+   "n": 176,
+   "dead": 0.222,
+   "acquired": 0.256,
+   "ratio": 0.96,
+   "lo": 0.66,
+   "hi": 1.26
+  },
+  "proptech": {
+   "n": 123,
+   "dead": 0.26,
+   "acquired": 0.22,
+   "ratio": 1.11,
+   "lo": 0.73,
+   "hi": 1.5
+  },
+  "marketing": {
+   "n": 223,
+   "dead": 0.242,
+   "acquired": 0.238,
+   "ratio": 1.02,
+   "lo": 0.75,
+   "hi": 1.29
+  },
+  "commerce": {
+   "n": 305,
+   "dead": 0.387,
+   "acquired": 0.213,
+   "ratio": 1.34,
+   "lo": 1.1,
+   "hi": 1.58
+  },
+  "security": {
+   "n": 80,
+   "dead": 0.125,
+   "acquired": 0.237,
+   "ratio": 0.58,
+   "lo": 0.22,
+   "hi": 0.95
+  },
+  "education": {
+   "n": 107,
+   "dead": 0.196,
+   "acquired": 0.168,
+   "ratio": 0.8,
+   "lo": 0.46,
+   "hi": 1.14
+  },
+  "hr": {
+   "n": 150,
+   "dead": 0.213,
+   "acquired": 0.247,
+   "ratio": 0.86,
+   "lo": 0.56,
+   "hi": 1.16
+  },
+  "climate": {
+   "n": 77,
+   "dead": 0.13,
+   "acquired": 0.143,
+   "ratio": 0.59,
+   "lo": 0.22,
+   "hi": 0.96
+  },
+  "media": {
+   "n": 95,
+   "dead": 0.379,
+   "acquired": 0.232,
+   "ratio": 1.39,
+   "lo": 0.94,
+   "hi": 1.84
+  },
+  "gaming": {
+   "n": 48,
+   "dead": 0.333,
+   "acquired": 0.208,
+   "ratio": 1.21,
+   "lo": 0.62,
+   "hi": 1.8
+  },
+  "social": {
+   "n": 79,
+   "dead": 0.557,
+   "acquired": 0.215,
+   "ratio": 1.86,
+   "lo": 1.31,
+   "hi": 2.4
+  }
+ },
+ "customer_type": {
+  "b2b": {
+   "n": 1939,
+   "dead": 0.217,
+   "acquired": 0.216,
+   "ratio": 0.97,
+   "lo": 0.88,
+   "hi": 1.06
+  },
+  "b2c": {
+   "n": 670,
+   "dead": 0.391,
+   "acquired": 0.19,
+   "ratio": 1.44,
+   "lo": 1.27,
+   "hi": 1.62
+  }
+ }
+}
