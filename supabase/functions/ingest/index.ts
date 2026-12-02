@@ -166,15 +166,15 @@ async function fetchText(url: string): Promise<string> {
 }
 
 // Y Combinator 공개 API — 구조화 필드가 가장 풍부해 품질이 좋다.
-async function parseYc(url: string, limit: number): Promise<Candidate[]> {
-  const data = JSON.parse(await fetchText(url))
-  const companies = Array.isArray(data?.companies) ? data.companies : []
-  // id 가 클수록 최신. 최신 것부터 훑는다.
-  const sorted = [...companies].sort((a, b) => (b?.id ?? 0) - (a?.id ?? 0))
-  // 전체 기업 덤프라 후보를 넉넉히 넘긴다. 상위 N 개만 자르면 그 N 개가 전부 처리된 뒤로는
-  // 매 실행이 "이미 본 항목"만 만나 새 데이터가 영원히 안 들어온다. 실제 처리량은
-  // 중복 제거 후 MAX_AI_CALLS 로 제한되므로 후보가 많아도 비용은 늘지 않는다.
-  return sorted.slice(0, limit * 10).map((c) => ({
+// 응답은 최신순으로 25곳씩 나뉜 페이지다(?page=N, totalPages 제공). 1페이지만 읽으면 그 25곳이 다
+// 처리된 뒤로는 새 항목이 영원히 0건이다(2026-11-25~12-02 실제로 그랬다). 그래서 두 갈래로 읽는다:
+//   머리: 1페이지부터 "전부 본 페이지"를 만날 때까지 — 새 배치가 한꺼번에 들어와도 놓치지 않는다.
+//   꼬리: sources.cursor 페이지부터 과거 배치로 — 다 본 페이지는 건너뛰고 cursor 를 올린다.
+// 실제 AI 처리량은 중복 제거 뒤 MAX_AI_CALLS·라운드로빈으로 제한되므로 후보가 늘어도 비용은 같다.
+const YC_MAX_PAGES = 12   // 실행당 페이지 fetch 상한(머리+꼬리)
+
+function ycCandidate(c: Record<string, any>): Candidate {
+  return {
     sourceItemId: `yc:${c.id}`,
     title: String(c.name ?? '').trim(),
     url: String(c.website || c.smallLogoUrl || '').trim(),
@@ -184,11 +184,64 @@ async function parseYc(url: string, limit: number): Promise<Candidate[]> {
       c.industry && `산업: ${c.industry}`,
       c.subindustry && `세부산업: ${c.subindustry}`,
       c.batch && `YC 배치: ${c.batch}`,
+      c.status && `현재 상태: ${c.status}`,
       c.teamSize && `팀 규모: ${c.teamSize}`,
       c.allLocations && `위치: ${c.allLocations}`,
       c.website && `웹사이트: ${c.website}`,
     ].filter(Boolean).join('\n'),
-  })).filter((c) => c.title)
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+async function parseYc(src: Record<string, unknown>, limit: number, supabase: any): Promise<Candidate[]> {
+  const base = String(src.url)
+  let fetchedPages = 0
+  const getPage = async (p: number) => {
+    fetchedPages++
+    const u = new URL(base)
+    u.searchParams.set('page', String(p))
+    const data = JSON.parse(await fetchText(u.toString()))
+    return {
+      companies: (Array.isArray(data?.companies) ? data.companies : []) as Record<string, any>[],
+      totalPages: Number(data?.totalPages) || 1,
+    }
+  }
+  // 판정이 끝난 항목(accepted/rejected). retry 는 다시 처리해야 하므로 "안 본 것"으로 친다.
+  const unseenOf = async (companies: Record<string, any>[]) => {
+    const ids = companies.map((c) => `yc:${c.id}`)
+    if (!ids.length) return []
+    const { data } = await supabase.from('seen_items')
+      .select('source_item_id').in('source_item_id', ids).neq('verdict', 'retry')
+    const done = new Set((data ?? []).map((r: { source_item_id: string }) => r.source_item_id))
+    return companies.filter((c) => !done.has(`yc:${c.id}`))
+  }
+
+  const out: Record<string, any>[] = []
+  // 머리
+  const first = await getPage(1)
+  const totalPages = first.totalPages
+  let page = first
+  for (let p = 1; ; ) {
+    const fresh = await unseenOf(page.companies)
+    out.push(...fresh)
+    if (fresh.length === 0 || p >= totalPages || fetchedPages >= YC_MAX_PAGES / 2) break
+    page = await getPage(++p)
+  }
+  // 꼬리
+  let cursor = Math.max(2, Number(src.cursor) || 2)
+  while (cursor <= totalPages && fetchedPages < YC_MAX_PAGES && out.length < limit * 2) {
+    const fresh = await unseenOf((await getPage(cursor)).companies)
+    if (fresh.length === 0) { cursor++; continue }   // 다 본 페이지만 넘긴다 — 남은 게 있으면 다음 실행에 다시 읽는다
+    out.push(...fresh)
+    if (out.length >= limit * 2) break
+    cursor++
+  }
+  if (cursor !== Number(src.cursor)) {
+    await supabase.from('sources').update({ cursor }).eq('id', src.id)
+  }
+
+  const uniq = new Map(out.map((c) => [c.id, c]))
+  return [...uniq.values()].map(ycCandidate).filter((c) => c.title)
 }
 
 // Atom (Product Hunt)
@@ -279,11 +332,12 @@ async function parseHn(url: string, limit: number): Promise<Candidate[]> {
     .filter((c: Candidate) => c.title)
 }
 
-async function loadCandidates(src: Record<string, unknown>): Promise<Candidate[]> {
+// deno-lint-ignore no-explicit-any
+async function loadCandidates(src: Record<string, unknown>, supabase: any): Promise<Candidate[]> {
   const url = String(src.url)
   const limit = Number(src.max_items) || 10
   switch (src.kind) {
-    case 'yc_api':     return await parseYc(url, limit)
+    case 'yc_api':     return await parseYc(src, limit, supabase)
     case 'hn_algolia': return await parseHn(url, limit)
     case 'atom':       return parseAtom(await fetchText(url), limit)
     case 'rss':        return await parseRss(await fetchText(url), limit)
@@ -658,7 +712,7 @@ Deno.serve(async (req) => {
     const name = String(src.name)
     const log = logOf(name)
     try {
-      const candidates = await loadCandidates(src)
+      const candidates = await loadCandidates(src, supabase)
       log.fetched = candidates.length
       fetched += candidates.length
       perSource.push(candidates.map((cand) => ({ src, cand })))
