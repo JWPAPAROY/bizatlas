@@ -107,8 +107,15 @@ try {
     `businesses?select=id&status=eq.published&created_at=lt.${hours(72)}` +
     `&or=(scored_at.is.null,decided_at.is.null)`)
   notes.push(`3일 이상 지났는데 점수·판단 층이 빈 항목 ${stale}건`)
+  // 멈춤과 밀림을 나눈다 — 2026-12-02~ YC 유입이 하루 100건대로 늘어 적체가 쌓였을 때 maintain 은 정상으로 돌고 있었는데
+  // "멈췄습니다"로 알렸다. 최근 24시간 판단 수(처리량)로 구분한다.
   if (stale > 30) {
-    problems.push(`3일 넘게 미처리된 항목이 ${stale}건 — 유지보수 작업(maintain)이 멈췄습니다.`)
+    const done24 = await sbCount(`businesses?select=id&decided_at=gte.${hours(24)}`)
+    const backlog = await sbCount(`businesses?select=id&status=eq.published&or=(scored_at.is.null,decided_at.is.null)`)
+    notes.push(`최근 24시간 판단 ${done24}건 · 미처리 전체 ${backlog}건`)
+    if (done24 === 0) problems.push(`3일 넘게 미처리된 항목이 ${stale}건이고 최근 24시간 처리 0건 — 유지보수 작업(maintain)이 멈췄습니다.`)
+    else problems.push(`처리가 밀립니다 — 미처리 ${backlog}건(3일 넘은 것 ${stale}건), 최근 24시간 처리 ${done24}건(이 속도면 약 ${Math.ceil(backlog / done24)}일). ` +
+      '유입이 늘었는지(소스별 채택 수) 확인하고, 쌓인 것은 scripts/maintain.ps1 반복 실행으로 비울 수 있습니다.')
   }
 
   // ── 참고 지표 (경보 아님)

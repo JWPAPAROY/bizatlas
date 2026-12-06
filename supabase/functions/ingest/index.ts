@@ -172,6 +172,7 @@ async function fetchText(url: string): Promise<string> {
 //   꼬리: sources.cursor 페이지부터 과거 배치로 — 다 본 페이지는 건너뛰고 cursor 를 올린다.
 // 실제 AI 처리량은 중복 제거 뒤 MAX_AI_CALLS·라운드로빈으로 제한되므로 후보가 늘어도 비용은 같다.
 const YC_MAX_PAGES = 12   // 실행당 페이지 fetch 상한(머리+꼬리)
+const YC_TAIL_DAILY = 10  // 과거 배치 메우기: 최근 24시간 YC 채택이 이만큼이면 꼬리는 쉰다(유지보수 처리량 ~20건/일에 맞춤)
 
 function ycCandidate(c: Record<string, any>): Candidate {
   return {
@@ -227,13 +228,20 @@ async function parseYc(src: Record<string, unknown>, limit: number, supabase: an
     if (fresh.length === 0 || p >= totalPages || fetchedPages >= YC_MAX_PAGES / 2) break
     page = await getPage(++p)
   }
-  // 꼬리
+  // 꼬리(과거 배치 메우기)는 하루 채택 상한 안에서만 — 2026-12-02 페이지 순회를 고친 뒤 YC 가 하루 57~184건씩
+  // 들어와 유지보수(하루 ~20건 처리)가 밀렸다(12/6 적체 504건). 머리(새 배치)는 상한 없이 받는다.
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString()
+  const { count: todayAccepted } = await supabase.from('seen_items')
+    .select('source_item_id', { count: 'exact', head: true })
+    .eq('source_id', src.id).eq('verdict', 'accepted').gte('seen_at', since)
+  // 후보 상한 = 머리 + 오늘 남은 꼬리 몫 (후보가 전부 채택된다는 가정 — 반려가 섞이면 실제 채택은 더 적다)
+  const tailCap = out.length + Math.max(0, YC_TAIL_DAILY - (todayAccepted ?? 0) - out.length)
   let cursor = Math.max(2, Number(src.cursor) || 2)
-  while (cursor <= totalPages && fetchedPages < YC_MAX_PAGES && out.length < limit * 2) {
+  while (out.length < tailCap && cursor <= totalPages && fetchedPages < YC_MAX_PAGES && out.length < limit * 2) {
     const fresh = await unseenOf((await getPage(cursor)).companies)
     if (fresh.length === 0) { cursor++; continue }   // 다 본 페이지만 넘긴다 — 남은 게 있으면 다음 실행에 다시 읽는다
-    out.push(...fresh)
-    if (out.length >= limit * 2) break
+    out.push(...fresh.slice(0, tailCap - out.length))
+    if (out.length >= limit * 2 || out.length >= tailCap) break
     cursor++
   }
   if (cursor !== Number(src.cursor)) {
