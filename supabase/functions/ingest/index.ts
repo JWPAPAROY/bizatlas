@@ -91,7 +91,22 @@ type Candidate = {
   title: string
   url: string
   text: string
+  roundup?: boolean   // 여러 회사 투자 소식 모음 기사 → 회사별로 나눠 판정한다
+  part?: boolean      // 모음 기사에서 나온 한 회사 분량 (원문이 짧아도 판정한다)
 }
+
+// ── 모음 기사 (2026-12-07)
+// Crunchbase News 의 "이번 주 큰 투자 라운드" 류 기사는 회사 5~10곳이 들어 있는데, 통째로 넣으면
+// "여러 회사를 모은 기사"로 반려되거나 출력이 길어져 JSON 파싱이 실패했다(30일간 채택 4/41).
+// 제목·URL 로 알아보고, AI 로 회사별 문단을 나눈 뒤 각각을 따로 판정한다.
+const ROUNDUP_RE = /biggest[- ](startup[- ])?(funding[- ])?rounds|week'?s \d+ biggest|interesting[- ]startup[- ]deals|funding[- ]round-?up/i
+const MAX_ROUNDUP_PARTS = 12
+const SPLIT_PROMPT = `아래 기사는 여러 스타트업의 투자 소식을 모은 기사입니다.
+투자를 받은 **개별 회사마다** 그 회사에 대한 기사 문장을 원문(영어) 그대로 모아 주세요.
+금액·라운드·투자사·사업 설명이 들어 있는 문장을 빠짐없이 넣으세요.
+투자사(VC) 자체, 펀드 결성, 시장 통계·총액 문단은 빼세요. 최대 ${MAX_ROUNDUP_PARTS}곳.
+반드시 아래 JSON만 출력하세요:
+{"companies": [{"name": "회사명", "text": "그 회사 관련 원문 문장들"}]}`
 
 // ────────────────────────────────────────────────────────────
 // 유틸
@@ -307,8 +322,69 @@ async function parseRss(xml: string, limit: number): Promise<Candidate[]> {
   }))
 
   // 기사 전문이 아주 길면 토큰 낭비 → 앞부분만. 금액·라운드는 보통 첫 문단들에 나온다.
-  for (const c of base) c.text = c.text.slice(0, 4000)
+  // 모음 기사는 회사가 뒤쪽까지 이어지므로 길게 둔다(나누기 호출 1회에만 쓰인다).
+  for (const c of base) {
+    c.roundup = ROUNDUP_RE.test(`${c.title} ${c.url}`)
+    c.text = c.text.slice(0, c.roundup ? 16000 : 4000)
+  }
   return base
+}
+
+// Show HN 글은 대부분 제목+링크뿐이다(본문 0자). 그대로면 MIN_TEXT_CHARS 에 걸려 AI 가 보지도 않고
+// 버려졌다(30일간 144건 중 66건). 링크된 제품 홈페이지의 제목·설명·첫 문단을 붙인다.
+// GitHub·GitLab 저장소는 대부분 취미 프로젝트라 건너뛴다(AI 비용 절약). 판정 직전에만 부르므로
+// 이미 본 항목엔 요청하지 않는다.
+async function enrichFromHomepage(cand: Candidate): Promise<void> {
+  let host = ''
+  try { host = new URL(cand.url).hostname } catch { return }
+  if (/(^|\.)(github\.com|gitlab\.com|ycombinator\.com)$/i.test(host)) return
+  try {
+    const res = await fetch(cand.url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BizAtlas/0.1; +https://github.com/JWPAPAROY/bizatlas)' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!res.ok || !/html/i.test(res.headers.get('content-type') ?? '')) { await res.body?.cancel(); return }
+    const html = (await res.text()).slice(0, 400_000)
+    const metas: Record<string, string> = {}
+    for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+      const key = tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
+      const val = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i)?.[1]
+      if (key && val && !metas[key]) metas[key] = decodeEntities(val).trim()
+    }
+    const title = stripTags(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')
+    const desc = metas['description'] || metas['og:description'] || ''
+    const body = extractArticle(html).slice(0, 1500)
+    const extra = [
+      title && `홈페이지 제목: ${title}`,
+      desc && `홈페이지 설명: ${desc}`,
+      body && `홈페이지 본문: ${body}`,
+    ].filter(Boolean).join('\n')
+    if (extra) cand.text = `${cand.text}\n${extra}`
+  } catch { /* 홈페이지 실패 시 원래 글로 진행 */ }
+}
+
+// 모음 기사 → 회사별 후보. 실패(파싱 불가)면 null.
+async function splitRoundup(apiKey: string, cand: Candidate): Promise<Candidate[] | null> {
+  const parsed = await structureOne(apiKey, SPLIT_PROMPT, cand)
+  const list = Array.isArray(parsed?.companies) ? parsed!.companies as Record<string, unknown>[] : null
+  if (!list) return null
+  const seen = new Set<string>()
+  const out: Candidate[] = []
+  for (const c of list.slice(0, MAX_ROUNDUP_PARTS)) {
+    const name = String(c?.name ?? '').trim()
+    const text = String(c?.text ?? '').trim()
+    const key = slugify(name)
+    if (!name || !key || !text || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      sourceItemId: `${cand.sourceItemId}#${key}`,
+      title: name,
+      url: cand.url,
+      text: `(투자 소식 모음 기사 "${cand.title}" 중 ${name} 부분)\n${text}`,
+      part: true,
+    })
+  }
+  return out
 }
 
 // Hacker News (Algolia) — Show HN
@@ -777,8 +853,11 @@ Deno.serve(async (req) => {
       const { src, cand } = job
       const log = logOf(String(src.name))
 
+      if (src.kind === 'hn_algolia' && cand.text.length < MIN_TEXT_CHARS) await enrichFromHomepage(cand)
+
       // 원문이 얇으면 AI 를 태우지 않고 바로 반려 — 태워도 결과가 같고 비용만 든다.
-      if (cand.text.length < MIN_TEXT_CHARS) {
+      // 모음 기사에서 나눈 회사 분량은 원래 짧다(2~4문장) — 금액·사업 설명이 들어 있으니 판정한다.
+      if (!cand.part && cand.text.length < MIN_TEXT_CHARS) {
         await supabase.from('seen_items').upsert({
           source_item_id: cand.sourceItemId, source_id: src.id, url: cand.url,
           verdict: 'rejected', reason: `원문이 너무 짧음 (${cand.text.length}자) — AI 판정 생략`,
@@ -789,6 +868,28 @@ Deno.serve(async (req) => {
 
       try {
         aiCalls++
+
+        // 모음 기사: 회사별로 나눠 큐의 바로 다음에 끼운다. 이미 판정한 회사 분량은 뺀다.
+        // 예산이 모자라 다 못 돌 것 같으면 원 기사를 '본 것'으로 남기지 않는다 → 다음 실행에서 다시 나눠
+        // 남은 회사만 이어서 판정한다(판정 끝난 회사는 seen_items 로 걸러진다).
+        if (cand.roundup) {
+          const parts = await splitRoundup(geminiKey, cand)
+          if (!parts) throw new Error('모음 기사 나누기 실패(JSON 파싱)')
+          const { data: seenParts } = await supabase.from('seen_items').select('source_item_id')
+            .in('source_item_id', parts.length ? parts.map((x) => x.sourceItemId) : ['-']).neq('verdict', 'retry')
+          const done = new Set((seenParts ?? []).map((x: { source_item_id: string }) => x.source_item_id))
+          const fresh = parts.filter((x) => !done.has(x.sourceItemId))
+          queue.splice(cursor, 0, ...fresh.map((x) => ({ src, cand: x })))
+          if (aiCalls + fresh.length <= MAX_AI_CALLS) {
+            await supabase.from('seen_items').upsert({
+              source_item_id: cand.sourceItemId, source_id: src.id, url: cand.url, verdict: 'rejected',
+              reason: `모음 기사 — 회사 ${parts.length}곳으로 나눠 따로 판정 (새로 ${fresh.length}곳)`,
+            })
+          }
+          log.skipped++; skipped++
+          continue
+        }
+
         const parsed = await structureOne(geminiKey, systemPrompt, cand)
 
         // 파싱 실패는 모델이 잘못 뱉은 것이지 항목의 문제가 아니라, 다음 실행에 넘긴다.
