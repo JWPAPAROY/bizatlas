@@ -69,7 +69,16 @@ try {
   const sources = await sb('sources?select=name,last_status,last_run_at&enabled=eq.true')
   const broken = sources.filter((s) => s.last_status && s.last_status.startsWith('error'))
   notes.push(`활성 소스 ${sources.length}개`)
-  for (const s of broken) problems.push(`소스 오류: ${s.name} — ${String(s.last_status).slice(0, 120)}`)
+  // 한 번 실패는 경보로 걸지 않는다 — Crunchbase News 는 403·504 가 잠깐씩 났다 풀리기를 반복해서
+  // (2026-12-02~04, 12-07) 그때마다 헬스체크가 실패 메일·텔레그램을 보냈다. 최근 3회 연속 오류일 때만 경보.
+  const lastRuns = await sb(`ingest_runs?select=detail&finished_at=not.is.null&order=started_at.desc&limit=12`)
+  for (const s of broken) {
+    const errs = lastRuns.map((r) => r.detail?.[s.name]).filter(Boolean).slice(0, 3)
+    const streak = errs.length === 3 && errs.every((d) => d.error)
+    const msg = `소스 오류: ${s.name} — ${String(s.last_status).slice(0, 120)}`
+    if (streak) problems.push(`${msg} (최근 3회 연속)`)
+    else notes.push(`${msg} (최근 3회 중 ${errs.filter((d) => d.error).length}회 — 일시 오류로 보고 경보 안 함)`)
+  }
 
   // ── 3-b) 소스가 "조용히" 죽었는가
   // last_status 로는 못 잡는 유형이 있다. 2026-08-12 의 Hacker News 가 그랬다 —
