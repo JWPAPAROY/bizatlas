@@ -5,9 +5,7 @@ name: Opportunities
 # 시크릿이 없으면 스크립트가 미리보기만 하고 끝난다.
 
 on:
-  schedule:
-    # 매주 월 10:00 KST (01:00 UTC). 주간 보고(09:30) 뒤.
-    - cron: '0 1 * * 1'
+  # 예약은 Cloudflare 워커 investar-cron(knowwhere86)이 workflow_dispatch로 정시 실행 (2026-12-12, GitHub 예약이 5~17시간 지연돼 옮김). UTC 0 1 * * 1
   workflow_dispatch:
     inputs:
       max_cards:

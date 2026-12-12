@@ -4,9 +4,7 @@ name: Grants
 # 쓰기는 기회 깔때기와 같은 OPPORTUNITY_SECRET 으로 잠긴 DB 함수(upsert_grants)로만 한다.
 
 on:
-  schedule:
-    # 매일 06:40 KST (21:40 UTC). 정각은 플랫폼 혼잡으로 피한다.
-    - cron: '40 21 * * *'
+  # 예약은 Cloudflare 워커 investar-cron(knowwhere86)이 workflow_dispatch로 정시 실행 (2026-12-12, GitHub 예약이 5~17시간 지연돼 옮김). UTC 40 21 * * *
   workflow_dispatch:
 
 permissions:

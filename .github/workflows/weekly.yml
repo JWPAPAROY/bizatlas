@@ -4,9 +4,7 @@ name: Weekly report
 # 헬스체크는 "고장 났나", 이건 "무엇이 쌓였나"를 본다.
 
 on:
-  schedule:
-    # 매주 월요일 09:30 KST (월 00:30 UTC). 09:07 KST 수집·09:20 헬스체크 뒤.
-    - cron: '30 0 * * 1'
+  # 예약은 Cloudflare 워커 investar-cron(knowwhere86)이 workflow_dispatch로 정시 실행 (2026-12-12, GitHub 예약이 5~17시간 지연돼 옮김). UTC 30 0 * * 1
   workflow_dispatch:
 
 permissions:
