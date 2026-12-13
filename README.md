@@ -191,7 +191,7 @@ node scripts/enrich-decision.mjs   # 아직 판단 층이 없는 것만
 | 무엇 | 어디서 | 언제 |
 |---|---|---|
 | 수집 (`ingest`) | Supabase pg_cron `bizatlas-ingest` | 4시간마다 (KST 01/05/09/13/17/21시 7분) |
-| 재평가 · 판단 층 · 승격 (`maintain`) | Supabase pg_cron `bizatlas-maintain` | 매일 17:30 · 23:30 KST |
+| 재평가 · 판단 층 · 승격 (`maintain`) | Supabase pg_cron `bizatlas-maintain` | 4시간마다 (KST 01:30 · 05:30 · … · 21:30) |
 | 이상 감지 (`healthcheck.mjs`) → 실패 시 텔레그램 | GitHub Actions `health.yml` | 매일 09:20 KST |
 | 주간 보고 (`weekly-report.mjs`) → 텔레그램 | GitHub Actions `weekly.yml` | 매주 월 09:30 KST |
 | 월간 보고 (`monthly-report.mjs`) → 텔레그램 | GitHub Actions `monthly.yml` | 매월 1일 09:40 KST |
