@@ -46,7 +46,7 @@ function Block({ title, children }) {
 
 // YC 기준선 (public/yc-baserate.json, scripts/yc-baserate.mjs 가 배포 때 만든다)
 // 배율 = 이 분야 YC 회사의 폐업 수 ÷ 같은 해 들어온 YC 회사 평균으로 기대되는 폐업 수.
-function BaseRateLine({ label, r }) {
+export function BaseRateLine({ label, r }) {
   const clear = r.lo > 1 || r.hi < 1
   const tone = !clear ? 'text-ink-700' : r.ratio > 1 ? 'text-red-700' : 'text-emerald-700'
   return (
@@ -256,13 +256,13 @@ function Card({ o, members, open, onToggle, field, secret, onFieldChange, base }
 }
 
 // 검증 기록은 'field' 시크릿으로 잠겨 있다. 브라우저에만 저장한다.
-function FieldLock({ secret, unlock, lock, error }) {
+export function FieldLock({ secret, unlock, lock, error, label = '검증 기록' }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   if (secret) {
     return (
       <p className="mt-3 flex items-center gap-2 text-xs text-ink-500">
-        <LockOpen size={13} /> 검증 기록 잠금 해제됨
+        <LockOpen size={13} /> {label} 잠금 해제됨
         <button type="button" onClick={lock} className="font-medium text-brand-700 hover:underline">잠그기</button>
       </p>
     )
@@ -270,7 +270,7 @@ function FieldLock({ secret, unlock, lock, error }) {
   if (!editing) {
     return (
       <button type="button" onClick={() => setEditing(true)} className="mt-3 inline-flex items-center gap-1.5 text-xs text-ink-400 hover:text-ink-600">
-        <Lock size={13} /> 검증 기록 잠금 해제
+        <Lock size={13} /> {label} 잠금 해제
       </button>
     )
   }
@@ -279,7 +279,7 @@ function FieldLock({ secret, unlock, lock, error }) {
       e.preventDefault()
       if (await unlock(value.trim())) { setEditing(false); setValue('') }
     }}>
-      <input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="field 시크릿"
+      <input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="비밀번호"
         className="rounded-lg border border-ink-200 px-2.5 py-1.5 text-sm" />
       <button type="submit" className="rounded-lg bg-ink-900 px-3 py-1.5 text-sm font-medium text-white">열기</button>
       <button type="button" onClick={() => setEditing(false)} className="text-sm text-ink-500">취소</button>
@@ -369,7 +369,10 @@ export default function Opportunities() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6">
-      <h1 className="text-2xl font-bold tracking-tight">기회</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">기회</h1>
+        <Link to="/evaluate" className="rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-sm font-medium text-ink-700 hover:bg-ink-100">내 아이템 평가</Link>
+      </div>
       <p className="mt-1 text-sm leading-relaxed text-ink-500">
         해외 여러 나라에서 같은 문제를 푸는 회사 묶음을 찾아 한국판 가설로 바꾼 것입니다.
         숫자는 수집 데이터에서 세고, 해석은 AI가 씁니다. 매주 월요일 갱신.

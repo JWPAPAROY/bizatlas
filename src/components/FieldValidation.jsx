@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 // 기회 깔때기 ③ 현장 검증. 쓰기·읽기는 전부 'field' 시크릿 함수(supabase/migrations/20261026010000_opportunity_field.sql).
 // 폐기 기준·판정일은 시작할 때 확정하고 이후 고치지 않는다 — 결과를 보고 기준을 옮기지 않기 위해.
 
+// 비밀번호는 서버(site_unlock)에서 긴 토큰으로 바꾸고, 브라우저에는 토큰만 저장한다. 평가(/evaluate)와 함께 쓴다.
 const KEY = 'bizatlas.fieldSecret'
 const KIND = { interview: '인터뷰', fake_door: '가짜 문', other: '기타' }
 const SIGNAL = { for: ['지지', 'text-emerald-700'], against: ['반대', 'text-red-700'], mixed: ['애매', 'text-amber-700'] }
@@ -22,7 +23,7 @@ const store = {
 
 async function call(fn, args) {
   const { data, error } = await supabase.rpc(fn, args)
-  if (error) throw new Error(error.code === '42501' ? '시크릿이 맞지 않습니다' : error.message)
+  if (error) throw new Error(error.code === '42501' ? '잠금을 다시 풀어 주세요' : error.message)
   return data
 }
 
@@ -47,15 +48,24 @@ export function useFieldSecret() {
     load(secret).then((ok) => { if (!ok) { store.set(null); setSecret(null) } })
   }, [secret, load])
 
+  const lock = useCallback(() => { store.set(null); setSecret(null); setField(null) }, [])
+
   return {
     secret, field, error,
-    unlock: async (s) => {
-      if (!s || !(await load(s))) return false
+    unlock: async (pin) => {
+      if (!pin) return false
+      const { data, error } = await supabase.rpc('site_unlock', { p_pin: pin })
+      const s = data?.token
+      if (!s) {
+        setError(error ? error.message : data?.locked ? '24시간 안에 20번 틀려 잠겼습니다' : '비밀번호가 맞지 않습니다')
+        return false
+      }
+      if (!(await load(s))) return false
       store.set(s)
       setSecret(s)
       return true
     },
-    lock: () => { store.set(null); setSecret(null); setField(null) },
+    lock,
     refresh: () => (secret ? load(secret) : Promise.resolve(false)),
   }
 }

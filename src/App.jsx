@@ -9,6 +9,7 @@ import Today from './pages/Today.jsx'
 import Trends from './pages/Trends.jsx'
 import Opportunities from './pages/Opportunities.jsx'
 import Grants from './pages/Grants.jsx'
+import Evaluate from './pages/Evaluate.jsx'
 import CompareBar from './components/CompareBar.jsx'
 import ScrollManager from './components/ScrollManager.jsx'
 
@@ -85,6 +86,7 @@ export default function App() {
               <Route path="/trends" element={<Trends />} />
               <Route path="/opportunities" element={<Opportunities />} />
               <Route path="/grants" element={<Grants />} />
+              <Route path="/evaluate" element={<Evaluate />} />
               <Route path="/b/:slug" element={<Detail />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/about" element={<About />} />
